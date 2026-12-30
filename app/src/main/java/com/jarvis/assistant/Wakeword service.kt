@@ -28,6 +28,8 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
         private const val CHANNEL_ID = "jarvis_voice_channel"
         private const val NOTIFICATION_ID = 1001
         private const val TAG = "JARVIS"
+        private const val WAKE_RETRY_DELAY = 3000L
+        private const val SPEECH_RETRY_DELAY = 700L
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -41,6 +43,14 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
     private var isStopped = false
     private var forceStandardRecognizer = false
     private var isSpeaking = false
+
+    private val wakeWordRetryRunnable = Runnable {
+        startWakeWordDetection()
+    }
+
+    private val speechRetryRunnable = Runnable {
+        startCommandListening()
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -64,8 +74,10 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
             createNotification()
         )
 
-        isStopped = false
-        isAwake = false
+        if (isStopped) {
+            isStopped = false
+            isAwake = false
+        }
 
         startWakeWordDetection()
 
@@ -88,32 +100,79 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
     private fun startWakeWordDetection() {
         if (isStopped || isAwake || wakeWord != null) return
 
+        handler.removeCallbacks(wakeWordRetryRunnable)
+
         try {
-            wakeWord = OpenWakeWord.Builder(this)
+            val detector = OpenWakeWord.Builder(this)
                 .setModel(OpenWakeWord.BuiltInModel.HEY_JARVIS)
                 .setThreshold(0.35f)
                 .build()
 
-            wakeWord?.start {
-                if (!isStopped && !isAwake) {
+            wakeWord = detector
+
+            detector.start(
+                onStopped = {
+                    if (
+                        wakeWord === detector &&
+                        !isStopped &&
+                        !isAwake
+                    ) {
+                        Log.w(
+                            TAG,
+                            "Wake-word engine stopped unexpectedly. Scheduling recovery."
+                        )
+
+                        wakeWord = null
+
+                        try {
+                            detector.release()
+                        } catch (e: Exception) {
+                            Log.e(
+                                TAG,
+                                "Failed to release stopped wake-word engine",
+                                e
+                            )
+                        }
+
+                        scheduleWakeWordRetry()
+                    }
+                }
+            ) {
+                if (
+                    wakeWord === detector &&
+                    !isStopped &&
+                    !isAwake
+                ) {
                     onWakeWordDetected()
                 }
             }
 
             Log.d(TAG, "Waiting for Hey JARVIS")
+
         } catch (e: Exception) {
             Log.e(TAG, "Wake-word startup failed", e)
-            handler.postDelayed(
-                { startWakeWordDetection() },
-                3000
-            )
+
+            wakeWord = null
+            scheduleWakeWordRetry()
         }
+    }
+
+    private fun scheduleWakeWordRetry() {
+        if (isStopped || isAwake) return
+
+        handler.removeCallbacks(wakeWordRetryRunnable)
+        handler.postDelayed(
+            wakeWordRetryRunnable,
+            WAKE_RETRY_DELAY
+        )
     }
 
     private fun onWakeWordDetected() {
         if (isStopped || isAwake) return
 
         isAwake = true
+
+        handler.removeCallbacks(wakeWordRetryRunnable)
         stopWakeWordDetection()
 
         Log.d(TAG, "Hey JARVIS detected")
@@ -125,18 +184,23 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun stopWakeWordDetection() {
+        handler.removeCallbacks(wakeWordRetryRunnable)
+
+        val detector = wakeWord
+        wakeWord = null
+
         try {
-            wakeWord?.stop()
-            wakeWord?.release()
+            detector?.stop()
+            detector?.release()
         } catch (e: Exception) {
             Log.e(TAG, "Wake-word cleanup error", e)
         }
-
-        wakeWord = null
     }
 
     private fun startCommandListening() {
         if (isStopped || !isAwake || isSpeaking) return
+
+        handler.removeCallbacks(speechRetryRunnable)
 
         try {
             destroySpeechRecognizer()
@@ -181,6 +245,7 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
             speechRecognizer?.startListening(speechIntent)
 
             Log.d(TAG, "Listening for a command")
+
         } catch (e: Exception) {
             Log.e(TAG, "Speech recognition startup failed", e)
             scheduleListeningRetry()
@@ -212,7 +277,6 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
                     forceStandardRecognizer = true
                 }
 
-                // A pause or recognition error never puts JARVIS to sleep.
                 scheduleListeningRetry()
             }
 
@@ -270,8 +334,6 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
             return
         }
 
-        // Temporary response for this voice-foundation test.
-        // Real commands will be connected in the next stages.
         speakThen(
             "I heard you say $command.",
             { startCommandListening() }
@@ -347,10 +409,10 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
     private fun scheduleListeningRetry() {
         if (isStopped || !isAwake) return
 
-        handler.removeCallbacksAndMessages(null)
+        handler.removeCallbacks(speechRetryRunnable)
         handler.postDelayed(
-            { startCommandListening() },
-            700
+            speechRetryRunnable,
+            SPEECH_RETRY_DELAY
         )
     }
 
@@ -384,6 +446,7 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
 
         tts = null
         ttsReady = false
+        isSpeaking = false
 
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
