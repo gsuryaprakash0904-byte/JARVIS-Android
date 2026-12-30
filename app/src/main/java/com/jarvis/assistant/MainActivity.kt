@@ -27,6 +27,9 @@ class MainActivity : Activity() {
         private const val AUDIO_PERMISSION_REQUEST = 2001
     }
 
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         createInterface()
@@ -37,7 +40,7 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(28, 30, 28, 30)
+            setPadding(dp(28), dp(30), dp(28), dp(30))
             setBackgroundColor(Color.rgb(10, 17, 30))
         }
 
@@ -60,77 +63,52 @@ class MainActivity : Activity() {
             textSize = 18f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setPadding(0, 40, 0, 35)
+            setPadding(0, dp(40), 0, dp(35))
         }
 
-        startButton = createButton(
-            "START JARVIS",
-            Color.rgb(0, 150, 110)
-        )
+        startButton = createButton("START JARVIS", Color.rgb(0, 150, 110))
+        stopButton = createButton("STOP JARVIS", Color.rgb(190, 55, 65))
 
-        stopButton = createButton(
-            "STOP JARVIS",
-            Color.rgb(190, 55, 65)
-        )
-
-        startButton.setOnClickListener {
-            checkAudioPermissionAndStart()
-        }
-
-        stopButton.setOnClickListener {
-            stopJarvis()
-        }
+        startButton.setOnClickListener { checkAudioPermissionAndStart() }
+        stopButton.setOnClickListener { stopJarvis() }
 
         root.addView(title)
         root.addView(subtitle)
         root.addView(statusText)
-
-        root.addView(
-            startButton,
-            buttonParams()
-        )
-
-        root.addView(
-            stopButton,
-            buttonParams().apply {
-                topMargin = 16
-            }
-        )
+        root.addView(startButton, buttonParams())
+        root.addView(stopButton, buttonParams().apply {
+            topMargin = dp(16)
+        })
 
         setContentView(root)
     }
 
-    private fun createButton(
-        text: String,
-        color: Int
-    ): Button {
+    private fun createButton(label: String, color: Int): Button {
         return Button(this).apply {
-            this.text = text
+            text = label
             textSize = 16f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
             isAllCaps = false
-            minHeight = 60
-
+            minHeight = dp(60)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            backgroundTintList = null
             background = GradientDrawable().apply {
                 setColor(color)
-                cornerRadius = 18f
+                cornerRadius = dp(18).toFloat()
             }
-
             stateListAnimator = null
         }
     }
 
-    private fun buttonParams(): LinearLayout.LayoutParams {
-        return LinearLayout.LayoutParams(
+    private fun buttonParams(): LinearLayout.LayoutParams =
+        LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
-            60
+            dp(60)
         )
-    }
 
     private fun checkAudioPermissionAndStart() {
-        if (
-            checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
         ) {
             requestPermissions(
@@ -139,16 +117,12 @@ class MainActivity : Activity() {
             )
             return
         }
-
         startJarvis()
     }
 
     private fun startJarvis() {
         try {
-            val intent = Intent(
-                this,
-                WakeWordService::class.java
-            ).apply {
+            val intent = Intent(this, WakeWordService::class.java).apply {
                 action = WakeWordService.ACTION_START
             }
 
@@ -160,35 +134,23 @@ class MainActivity : Activity() {
 
             updateStatus(true)
             Toast.makeText(
-                this,
-                "JARVIS is started",
-                Toast.LENGTH_SHORT
+                this, "JARVIS is started", Toast.LENGTH_SHORT
             ).show()
 
         } catch (e: Exception) {
             updateStatus(false)
-
             Toast.makeText(
-                this,
-                "Could not start JARVIS: ${e.message}",
+                this, "Could not start JARVIS: ${e.message}",
                 Toast.LENGTH_LONG
             ).show()
         }
     }
 
     private fun stopJarvis() {
-        val intent = Intent(
-            this,
-            WakeWordService::class.java
-        )
-
-        stopService(intent)
+        stopService(Intent(this, WakeWordService::class.java))
         updateStatus(false)
-
         Toast.makeText(
-            this,
-            "JARVIS is stopped",
-            Toast.LENGTH_SHORT
+            this, "JARVIS is stopped", Toast.LENGTH_SHORT
         ).show()
     }
 
@@ -198,21 +160,17 @@ class MainActivity : Activity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(
-            requestCode,
-            permissions,
-            grantResults
+            requestCode, permissions, grantResults
         )
 
         if (requestCode == AUDIO_PERMISSION_REQUEST) {
-            if (
-                grantResults.isNotEmpty() &&
+            if (grantResults.isNotEmpty() &&
                 grantResults[0] == PackageManager.PERMISSION_GRANTED
             ) {
                 startJarvis()
             } else {
                 Toast.makeText(
-                    this,
-                    "Microphone permission is required",
+                    this, "Microphone permission is required",
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -222,18 +180,14 @@ class MainActivity : Activity() {
     private fun updateStatus(running: Boolean) {
         if (running) {
             statusText.text = "● JARVIS IS STARTED"
-            statusText.setTextColor(
-                Color.rgb(0, 230, 150)
-            )
+            statusText.setTextColor(Color.rgb(0, 230, 150))
             startButton.isEnabled = false
             stopButton.isEnabled = true
             startButton.alpha = 0.5f
             stopButton.alpha = 1f
         } else {
             statusText.text = "● JARVIS IS STOPPED"
-            statusText.setTextColor(
-                Color.rgb(255, 90, 90)
-            )
+            statusText.setTextColor(Color.rgb(255, 90, 90))
             startButton.isEnabled = true
             stopButton.isEnabled = false
             startButton.alpha = 1f
