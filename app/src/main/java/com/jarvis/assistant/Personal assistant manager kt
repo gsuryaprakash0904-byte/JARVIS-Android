@@ -1,5 +1,6 @@
 
 package com.jarvis.assistant
+
 import android.provider.AlarmClock
 import android.app.AlarmManager
 import android.app.NotificationChannel
@@ -46,28 +47,28 @@ class PersonalAssistantManager(context: Context) {
 
     // ALARMS
     fun setAlarm(hour: Int, minute: Int): Boolean {
-        val intent = Intent(AlarmManager.ACTION_SET_ALARM).apply {
-            putExtra(AlarmManager.EXTRA_HOUR, hour)
-            putExtra(AlarmManager.EXTRA_MINUTES, minute)
-            putExtra(AlarmManager.EXTRA_MESSAGE, "JARVIS Alarm")
-            putExtra(AlarmManager.EXTRA_SKIP_UI, false)
-        }
-
-        return launchSystemClock(intent)
+    val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
+        putExtra(AlarmClock.EXTRA_HOUR, hour)
+        putExtra(AlarmClock.EXTRA_MINUTES, minute)
+        putExtra(AlarmClock.EXTRA_MESSAGE, "JARVIS Alarm")
+        putExtra(AlarmClock.EXTRA_SKIP_UI, false)
     }
+
+    return launchSystemClock(intent)
+}
 
     // TIMERS
     fun setTimer(seconds: Int): Boolean {
-        if (seconds <= 0) return false
+    if (seconds <= 0) return false
 
-        val intent = Intent(AlarmManager.ACTION_SET_TIMER).apply {
-            putExtra(AlarmManager.EXTRA_LENGTH, seconds)
-            putExtra(AlarmManager.EXTRA_MESSAGE, "JARVIS Timer")
-            putExtra(AlarmManager.EXTRA_SKIP_UI, false)
-        }
-
-        return launchSystemClock(intent)
+    val intent = Intent(AlarmClock.ACTION_SET_TIMER).apply {
+        putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+        putExtra(AlarmClock.EXTRA_MESSAGE, "JARVIS Timer")
+        putExtra(AlarmClock.EXTRA_SKIP_UI, false)
     }
+
+    return launchSystemClock(intent)
+}
 
     private fun launchSystemClock(intent: Intent): Boolean {
         return try {
