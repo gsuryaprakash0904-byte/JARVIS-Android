@@ -27,5 +27,5 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
-    implementation("com.github.gsuryaprakash0904-byte:openwakeword-android:v0.1.1")
+    implementation("com.github.gsuryaprakash0904-byte:openwakeword-android:v0.1.2")
 }
