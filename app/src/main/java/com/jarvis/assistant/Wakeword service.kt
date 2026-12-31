@@ -18,6 +18,11 @@ import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import com.openwakeword.OpenWakeWord
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class WakeWordService : Service(), TextToSpeech.OnInitListener {
 
@@ -33,6 +38,13 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
     }
 
     private val handler = Handler(Looper.getMainLooper())
+    private val serviceScope =
+    CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+private val commandInterpreter =
+    NaturalLanguageCommandInterpreter()
+
+private lateinit var personalAssistant: PersonalAssistantManager
 
     private var wakeWord: OpenWakeWord? = null
     private var speechRecognizer: SpeechRecognizer? = null
@@ -53,9 +65,10 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
     }
 
     override fun onCreate() {
-        super.onCreate()
-        createNotificationChannel()
-        tts = TextToSpeech(this, this)
+    super.onCreate()
+    createNotificationChannel()
+    personalAssistant = PersonalAssistantManager(this)
+    tts = TextToSpeech(this, this)
     }
 
     override fun onStartCommand(
@@ -310,34 +323,84 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun handleRecognizedCommand(command: String) {
-        if (isStopped || !isAwake) return
+    if (isStopped || !isAwake) return
 
-        Log.d(TAG, "Recognized: $command")
+    Log.d(TAG, "Recognized: $command")
 
-        val normalized = command
-            .lowercase(Locale.ROOT)
-            .replace(Regex("[^a-z0-9 ]"), " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
+    val normalized = command
+        .lowercase(Locale.ROOT)
+        .replace(Regex("[^a-z0-9 ]"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
 
-        if (
-            normalized.contains("jarvis sleep") ||
-            normalized == "sleep jarvis"
-        ) {
-            isAwake = false
-            forceStandardRecognizer = false
+    if (
+        normalized.contains("jarvis sleep") ||
+        normalized == "sleep jarvis"
+    ) {
+        isAwake = false
+        forceStandardRecognizer = false
 
-            speakThen(
-                "Going to sleep.",
-                { startWakeWordDetection() }
-            )
-            return
+        speakThen("Going to sleep.") {
+            startWakeWordDetection()
         }
+        return
+    }
 
-        speakThen(
-            "I heard you say $command.",
-            { startCommandListening() }
-        )
+    serviceScope.launch {
+        try {
+            val result = commandInterpreter.interpret(command)
+
+            if (isStopped || !isAwake) return@launch
+
+            val reply = when (result.action) {
+                "set_alarm" -> {
+                    val hour = result.arguments.optInt("hour", -1)
+                    val minute = result.arguments.optInt("minute", -1)
+
+                    if (hour in 0..23 && minute in 0..59 &&
+                        personalAssistant.setAlarm(hour, minute)
+                    ) "Opening the clock to set your alarm."
+                    else "I couldn't set that alarm."
+                }
+
+                "set_timer" -> {
+                    val seconds = result.arguments.optInt("durationSeconds", 0)
+
+                    if (seconds > 0 && personalAssistant.setTimer(seconds))
+                        "Opening the clock to set your timer."
+                    else "I couldn't set that timer."
+                }
+
+                "save_note" -> {
+                    if (personalAssistant.saveNote(
+                            result.arguments.optString("text", "")
+                        )
+                    ) "Your note has been saved."
+                    else "I couldn't save that note."
+                }
+
+                "read_notes" -> {
+                    val notes = personalAssistant.readNotes()
+                    if (notes.isEmpty()) "You don't have any saved notes."
+                    else "Your saved notes are: " +
+                        notes.take(5).joinToString(". ") { it.text }
+                }
+
+                "conversation" -> result.reply
+                else -> result.reply
+            }
+
+            speakThen(reply) {
+                startCommandListening()
+            }
+
+        } catch (e: Exception) {
+            Log.e(TAG, "Command interpretation failed", e)
+            speakThen("Sorry, I couldn't process that command.") {
+                startCommandListening()
+            }
+        }
+    }
     }
 
     private fun speakThen(
@@ -431,6 +494,7 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
     private fun stopEverything() {
         isStopped = true
         isAwake = false
+        serviceScope.cancel()
 
         handler.removeCallbacksAndMessages(null)
 
