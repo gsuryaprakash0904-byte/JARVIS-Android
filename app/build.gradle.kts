@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("com.google.gms.google-services")
 }
 
 android {
@@ -27,5 +28,10 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
+
     implementation("com.github.gsuryaprakash0904-byte:openwakeword-android:v0.1.2")
+
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation("com.google.firebase:firebase-ai")
+    implementation("com.google.firebase:firebase-appcheck-debug")
 }
